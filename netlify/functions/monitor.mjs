@@ -4,7 +4,7 @@ import lab from '../lib/lab.js';
 import gsheet from '../lib/gsheet.js';
 export default async () => {
   try { await gsheet.ensure(getStore('tower'), getStore('lab')); } catch (e) { /* Sheets opsional */ }
-  await tower.runOnce(getStore('tower'), false, getStore('mt5-trading'));
+  await tower.runOnce(getStore('tower'), false, getStore('mt5-trading'), getStore('lab'));
   // M15 Lab berjalan terpisah; kegagalannya tidak boleh mengganggu Control Tower.
   try { await lab.runLab(getStore('lab'), getStore('tower'), getStore('mt5-trading'), false); } catch (e) { /* abaikan */ }
   try { await gsheet.push(getStore('tower'), getStore('lab'), false); } catch (e) { /* Sheets opsional */ }

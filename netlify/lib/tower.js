@@ -394,26 +394,26 @@ async function cancelReal(store, mt5, sym, why = 'dibatalkan manual') {
   return out;
 }
 // Satu proses Control Tower pada satu waktu: dua proses yang tumpang tindih (jadwal + tombol manual) bisa saling menimpa state dan mengirim order yang sama dua kali.
-async function runOnce(store, manual, mt5) {
+async function runOnce(store, manual, mt5, labStore) {
   const lk = await store.get('run_lock', { type: 'json' }).catch(() => null);
   if (lk && Date.now() - lk.t < 100000) return { skipped: true };
   await store.setJSON('run_lock', { t: Date.now() }).catch(() => null);
-  try { return await runOnceInner(store, manual, mt5); } finally { await store.setJSON('run_lock', { t: 0 }).catch(() => null); }
+  try { return await runOnceInner(store, manual, mt5, labStore); } finally { await store.setJSON('run_lock', { t: 0 }).catch(() => null); }
 }
 const EXIT_G62 = () => process.env.EXIT_G62 !== 'false'; // posisi ditutup saat sinyal God 62 berlawanan (stop-and-reverse)
-async function runOnceInner(store, manual, mt5) {
+async function runOnceInner(store, manual, mt5, labStore) {
   core.setStore(store);
   const cfg = effCfg(await getCfg(store)), st = await getState(store, cfg);
   if (!cfg.enabled && !manual) return { skipped: 'nonaktif' };
   // Mode paper 'lab': ikuti persis varian M15 Lab yang sedang dipilih Live (bukan plan H1/M15 Tower sendiri). require lazy di sini (bukan di atas file)
   // supaya tidak bentrok dengan lab.js yang sudah require tower.js (lab.js makai tower.htfData untuk data H1).
   let labMirror = null;
-  if ((cfg.m15Go ? 'm15' : (cfg.paperMode || 'h1')) === 'lab') {
+  if ((cfg.m15Go ? 'm15' : (cfg.paperMode || 'h1')) === 'lab' && labStore) { // labStore = penyimpanan M15 Lab (BUKAN store Control Tower)
     try {
-      const lab = require('./lab.js'), labCfg = await lab.getCfg(store);
+      const lab = require('./lab.js'), labCfg = await lab.getCfg(labStore);
       const liveId = (cfg.paperLabId && lab.PROFILES[cfg.paperLabId]) ? cfg.paperLabId : (labCfg.live && labCfg.live.id); // paperLabId: varian khusus untuk simulasi paper, boleh beda dari yang dipilih Live untuk real
       if (liveId && lab.PROFILES[liveId]) {
-        const labSt = await lab.getState(store); labMirror = { liveId, name: lab.PROFILES[liveId].name, open: labSt.open[liveId] || [], trades: labSt.trades[liveId] || [] };
+        const labSt = await lab.getState(labStore); labMirror = { liveId, name: lab.PROFILES[liveId].name, open: labSt.open[liveId] || [], trades: labSt.trades[liveId] || [] };
         st.labMirrorSummary = { name: labMirror.name, trades: labMirror.trades.slice(0, 200).map(t => ({ R: t.R, d: t.bar })) }; // dipakai dashboard untuk tampilan ala-Gunthy pada simulasi paper
       }
     } catch (e) { /* labMirror tetap null -> ditampilkan sebagai belum bisa membaca Lab */ }

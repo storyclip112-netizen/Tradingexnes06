@@ -13,7 +13,7 @@ export default async req => {
     const store = getStore('tower');
     let sheetRes = null;
     if (owner) { try { await gsheet.ensure(store, getStore('lab')); } catch (e) { /* Sheets opsional */ } }
-    if (wantRun) { await tower.runOnce(store, false, getStore('mt5-trading')); try { await lab.runLab(getStore('lab'), store, getStore('mt5-trading'), false); } catch (e) { /* lab terpisah */ } }
+    if (wantRun) { await tower.runOnce(store, false, getStore('mt5-trading'), getStore('lab')); try { await lab.runLab(getStore('lab'), store, getStore('mt5-trading'), false); } catch (e) { /* lab terpisah */ } }
     if (req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
       if (b.action === 'config' && b.config) {
@@ -28,7 +28,8 @@ export default async req => {
         if (['1h', '2h', '4h', '1day'].includes(c.htf)) nx.htf = c.htf;
         if (['5min', '15min', '30min'].includes(c.ltf)) nx.ltf = c.ltf;
         if (isFinite(c.rr) && c.rr >= 1 && c.rr <= 10) nx.rr = +c.rr;
-        if (['h1', 'm15', 'konfirm'].includes(c.paperMode)) nx.paperMode = c.paperMode;
+        if (['h1', 'm15', 'konfirm', 'lab'].includes(c.paperMode)) nx.paperMode = c.paperMode;
+        if (typeof c.paperLabId === 'string') nx.paperLabId = (c.paperLabId === '' || (lab.PROFILES && lab.PROFILES[c.paperLabId])) ? c.paperLabId : (cur.paperLabId || '');
         if (['pct', 'sl'].includes(c.paperRiskMode)) nx.paperRiskMode = c.paperRiskMode;
         if (isFinite(c.paperMaxSlCostPct) && c.paperMaxSlCostPct >= 1 && c.paperMaxSlCostPct <= 50) nx.paperMaxSlCostPct = +c.paperMaxSlCostPct;
         if (isFinite(c.m15Min) && c.m15Min >= 3 && c.m15Min <= 7) nx.m15Min = Math.round(c.m15Min);
@@ -51,7 +52,7 @@ export default async req => {
         await store.setJSON('config', nx);
         if (nx.modal !== cur.modal) await tower.applyModal(store, cur, nx.modal);
       }
-      if (b.action === 'run') await tower.runOnce(store, true, getStore('mt5-trading'));
+      if (b.action === 'run') await tower.runOnce(store, true, getStore('mt5-trading'), getStore('lab'));
       if (b.action === 'realCancel' && b.sym) await tower.cancelReal(store, getStore('mt5-trading'), String(b.sym).slice(0, 24), 'dibatalkan manual dari dashboard');
       if (b.action === 'reset') await store.setJSON('state', tower.fresh());
       if (b.action === 'sheetSync') sheetRes = await gsheet.push(store, getStore('lab'), true);

@@ -418,3 +418,18 @@ Panel baru **🎛 Metode eksekusi** (hanya pemilik) di Control Tower, di atas Tr
 - Sekarang: klik masuk antrean dan dijalankan berurutan; tombol langsung berubah "⏳ Memilih…"; hasil/galat muncul sebagai pesan di bawah layar (bukan tersembunyi di header Lab).
 - Polling otomatis tidak lagi membangun ulang tabel bila datanya sama, dan ditunda 3 detik setelah Anda menyentuh layar.
 - Tabel proyeksi menampilkan 25 varian teratas (ditambah varian yang dipakai dan yang riwayatnya dibuka); tombol "Tampilkan semua" menampilkan seluruh 98.
+
+## Pembaruan v14zf: kenapa live "mati", opsi lewati syarat data di Control Tower
+
+Temuan dari screenshot (MT5 sudah terhubung: laporan 12 detik, ekuitas terbaca, gerbang server aktif):
+- **Live mati karena pemulihan dari Google Sheets** ("dipulihkan 46 menit lalu"). Pemulihan sengaja mematikan `auto.enabled`, Lab `live.on` dan menyalakan dry-run (pengaman). Metode di Control Tower tetap "varian Lab", sehingga order otomatis lama juga berhenti: tidak ada yang mengirim order. Panel kini menampilkan peringatan merah untuk keadaan ini.
+- **Panel Control Tower menolak LIVE untuk varian < 30 trade tanpa jalan keluar**, dengan pesan kecil yang mudah terlewat. Sekarang ada kotak **"Lewati syarat data untuk LIVE"** (sama dengan di kotak ⚡ M15 Lab) dengan konfirmasi tambahan, dan pesan penolakan berwarna merah dan jelas.
+- Tombol di tabel varian menulis "LIVE" untuk varian yang sekadar DIPILIH walau Aktifkan mati. Kini: `dipilih · mati`, `DRY-RUN`, atau `LIVE` sesuai keadaan sebenarnya.
+- Deskripsi aturan di kotak ⚡ untuk varian MACD+POLA tidak lagi salah menulis "keluar saat God 62 berbalik".
+- Pratinjau memperingatkan mode lot minimum: persen risiko tidak dipakai, satu SL bisa memakan sampai plafon % modal, dan posisi aktif serentak mengalikan potensi rugi.
+
+## Pembaruan v14zg: perbaikan "Ikuti varian Lab" (paper) dan LIVE selalu bisa dipilih
+- **Bug "Ikuti varian Lab" tidak berlaku saat Terapkan** (dua penyebab): (1) server hanya menerima `paperMode` h1/m15/konfirm dan membuang `paperLabId`, jadi pilihan kembali ke Plan H1 setiap kali Terapkan; (2) Control Tower membaca data M15 Lab dari penyimpanan Control Tower sendiri (bukan penyimpanan `lab`), sehingga ringkasan dan posisi varian selalu kosong (0 trade). Sekarang `lab` diterima, `paperLabId` disimpan (divalidasi terhadap daftar varian), dan `runOnce(..., labStore)` membaca Lab dari store yang benar (tower.mjs dan monitor.mjs ikut diperbarui).
+- **Opsi LIVE di panel Metode eksekusi tidak lagi dikunci.** Syarat data (>= 30 trade, rata-rata R > 0, P(edge) >= 90%) kini hanya peringatan di pratinjau dan di dialog konfirmasi. Kotak "Lewati syarat data" diganti kotak opsional **"Tahan order LIVE bila varian belum lolos syarat data"** (default kosong). Server: gerbang data hanya menahan order bila `strictGate` aktif; `skipGate` default true.
+- **Tombol ▶ Real di semua tabel varian** sekarang juga mengatur metode ke "varian Lab" (order otomatis lama berhenti), jadi varian langsung dipakai dengan mode (Paper/Dry-run/LIVE), modal, dan risiko yang sudah diatur di panel Metode eksekusi.
+- Pengaman yang tetap berlaku: gerbang server (AUTO_TRADE_ENABLED, MT5_ORDERS_ENABLED, MT5_ALLOW_LIVE), kill switch, EA terhubung, batas rugi harian, maks posisi aktif, cek lot/biaya SL, dan penolakan ganti varian saat masih ada posisi real terbuka.

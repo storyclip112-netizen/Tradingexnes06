@@ -702,6 +702,7 @@ async function setConfig(store, body, mt5) {
     if (typeof x.on === 'boolean') Lc.on = x.on;
     if (typeof x.dryRun === 'boolean') Lc.dryRun = x.dryRun;
     if (typeof x.skipGate === 'boolean') Lc.skipGate = x.skipGate;
+    if (typeof x.strictGate === 'boolean') Lc.strictGate = x.strictGate; // true = tahan order LIVE bila varian belum lolos syarat data (opsional)
     if (isFinite(x.modal)) Lc.modal = Math.max(0, Math.round(x.modal));
     if (isFinite(x.riskPct)) Lc.riskPct = clamp(x.riskPct, 0.1, 10);
     if (['pct', 'sl'].includes(x.lotMode)) Lc.lotMode = x.lotMode;

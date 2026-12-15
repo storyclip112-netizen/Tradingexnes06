@@ -2,7 +2,7 @@
 // Eksekusi real yang MENGIKUTI satu varian God62 Baru dari M15 Lab. Lab tetap sumber keputusan (masuk, geser SL, keluar);
 // modul ini hanya menerjemahkan keputusan itu menjadi perintah EA (OPEN market, MODIFY SL, CLOSE) dengan semua pengaman real.
 const liveq = require('./liveq');
-const LIVE_DEF = { on: false, dryRun: true, id: '', modal: 0, riskPct: 1, lotMode: 'pct', maxSlCostPct: 30, maxActive: 2, skipGate: false };
+const LIVE_DEF = { on: false, dryRun: true, id: '', modal: 0, riskPct: 1, lotMode: 'pct', maxSlCostPct: 30, maxActive: 2, skipGate: true, strictGate: false };
 const MIN_RR_EA = 1.2;          // sama dengan MinRiskReward di EA: TP lebih dekat dari ini ditolak EA
 const rp = n => (n < 0 ? '-' : '') + 'Rp' + String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const snap = (st, id, sym) => { const p = (st.open[id] || []).find(o => o.s === sym); return p ? { dir: p.dir, sl: p.sl, tOpen: p.tOpen } : null; };
@@ -64,7 +64,7 @@ async function handle(c) {
         if ((acc.active || 0) + ctx.opens >= L.maxActive) hold.push(`sudah ada ${(acc.active || 0) + ctx.opens} posisi/order aktif (maks ${L.maxActive})`);
         if (real.length) hold.push('simbol ini sudah punya posisi real');
       }
-      if (!L.skipGate) { const g = gate(st.trades[id], c.stats); if (!g.ok) hold.push('syarat data belum terpenuhi: ' + g.why); }
+      if (L.strictGate === true) { const g = gate(st.trades[id], c.stats); if (!g.ok) hold.push('syarat data belum terpenuhi: ' + g.why); }
     }
     const sp = (specs || []).find(x => x.s === symbol);
     let sz = null;
