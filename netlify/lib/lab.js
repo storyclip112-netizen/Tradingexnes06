@@ -41,7 +41,7 @@ function costOf(specs, sym, risk, costR) {
 }
 
 function close(st, id, p, res, px, lastT, costR) {
-  const risk = Math.abs(p.entry - p.sl0) || 1e-9, gross = sgn(p.dir) * (px - p.entry) / risk, R = +((gross - p.cost) * (p.w || 1)).toFixed(2), pct = +(sgn(p.dir) * (px - p.entry) / p.entry * 100).toFixed(3);
+  const risk = Math.abs(p.entry - p.sl0) || 1e-9, gross0 = sgn(p.dir) * (px - p.entry) / risk, gross = p.part ? p.part * p.partAt + (1 - p.part) * gross0 : gross0, R = +((gross - p.cost) * (p.w || 1)).toFixed(2), pct = +(sgn(p.dir) * (px - p.entry) / p.entry * 100).toFixed(3);
   (st.trades[id] = st.trades[id] || []).unshift({ s: p.s, dir: p.dir, entry: p.entry, sl: p.sl0, tp: p.tp, res, exit: px, R, cost: p.cost, tOpen: p.tOpen, tClose: Date.now(), bar: p.t0, hour: hourOf(p.t0), reg: p.reg, ses: p.ses, vx: p.vx, w: p.w, hOk: p.hOk, mOk: p.mOk, be: !!p.be, trl: !!p.trl, sig: p.sig || null, pct, tb: lastT, mfe: p.mfe != null ? +(p.mfe / risk).toFixed(2) : undefined, mae: p.mae != null ? +(p.mae / risk).toFixed(2) : undefined });
   if (st.trades[id].length > 200) st.trades[id].length = 200;
   st.open[id] = (st.open[id] || []).filter(x => x !== p);
@@ -519,11 +519,13 @@ function stepMacd(st, id, P, cfg, sym, g, v, specs, asset, vh = []) {
     for (const c of news) {
       p.bars++;
       p.mae = Math.max(p.mae || 0, b > 0 ? p.entry - c.l : c.h - p.entry);
-      if (b > 0 ? c.l <= p.sl : c.h >= p.sl) { res = p.trl ? 'TRAIL' : (p.be && Math.abs(p.sl - p.entry) < 1e-9) ? 'BE' : 'SL'; px = p.sl; break; }
+      if (b > 0 ? c.l <= p.sl : c.h >= p.sl) { res = p.trl ? 'TRAIL' : (p.be && Math.abs(p.sl - p.entry) < 1e-9) ? 'BE' : 'SL'; if (p.part && (res === 'BE' || res === 'SL')) res = 'PARSIAL-' + res; px = p.sl; break; }
       if (p.tp != null && (b > 0 ? c.h >= p.tp : c.l <= p.tp)) { res = 'TP'; px = p.tp; p.mfe = Math.max(p.mfe || 0, Math.abs(p.tp - p.entry)); break; }
       const fav = b > 0 ? c.h - p.entry : p.entry - c.l;
       p.mfe = Math.max(p.mfe || 0, fav);
       if (P.beR > 0 && !p.be && fav >= P.beR * risk) { p.sl = p.entry; p.be = true; }
+      // ambil untung sebagian (varian AI, paper saja): tutup P.partial.frac posisi di +at R; SL dicek lebih dulu pada candle yang sama (konservatif); be=true -> sisa dilindungi BE mulai candle berikutnya
+      if (P.partial && !p.part && fav >= P.partial.at * risk) { p.part = P.partial.frac; p.partAt = P.partial.at; if (P.partial.be && !p.be) { p.sl = p.entry; p.be = true; } }
       if (P.trail > 0 && p.atr && fav >= (P.trailAt || 1) * risk) { const ns = b > 0 ? c.h - P.trail * p.atr : c.l + P.trail * p.atr; if (b > 0 ? ns > p.sl : ns < p.sl) { p.sl = ns; p.trl = true; } }
       if (P.timeStop && p.bars >= P.timeStop.bars && fav < P.timeStop.minR * risk) { res = 'TIMESTOP'; px = c.c; break; }
     }
@@ -556,6 +558,11 @@ function stepMacd(st, id, P, cfg, sym, g, v, specs, asset, vh = []) {
   if (!(Aref > 0)) return;
   const unit = P.riskAtr * Aref, spr = sprOf(specs, sym);
   if (spr && P.sprMaxR > 0 && spr / unit > P.sprMaxR) { why('spread melebihi batas'); return; }
+  // filter hasil studi riwayat (varian AI): syarat M15/H1 saat sinyal dan batas biaya (spread/SL)
+  const mNow = g.m ? g.m.ok : null, hNow = g.h ? g.h.ok : null;
+  if (P.minM && !(mNow != null && mNow >= P.minM)) { why(`syarat M15 ${mNow}/7 di bawah ${P.minM}`); return; }
+  if (P.hRange && !(hNow != null && hNow >= P.hRange[0] && hNow <= P.hRange[1])) { why(`syarat H1 ${hNow}/8 di luar ${P.hRange[0]}-${P.hRange[1]}`); return; }
+  const cNow = costOf(specs, sym, unit, cfg.costR); if (P.costMaxR > 0 && cNow > P.costMaxR) { why(`biaya ${cNow}R melebihi batas ${P.costMaxR}R`); return; }
   if (P.patternGate && !patternOk(tfBarsOf(P.triggerTf, v, vh, h4, m30), dir, P.patternWin || 3)) { why(`belum ada pola candlestick ${dir === 'BUY' ? 'bullish' : 'bearish'} di ${P.triggerTf.toUpperCase()} (filter tambahan)`); return; }
   if (P.patternAdaptive) { // "profesional trader menyesuaikan kondisi": tren kuat (ADX tinggi) -> percaya MACD saja; ranging -> wajib pola candlestick
     const padx = P.patternAdaptive, adxBars = tfBarsOf(padx.tf || 'h1', v, vh, h4, m30), adxv = adxOf(adxBars.slice(0, -1), 14), trending = adxv != null && adxv >= (padx.adxMin || 20);
@@ -613,7 +620,7 @@ async function summary(store, tstore, mt5, owner) {
     { id: 'base_h1', name: 'H1 plan (Control Tower, real-paper)', base: true, ...stats(b.h1) },
     { id: 'base_m15', name: 'M15 di Control Tower sekarang', base: true, ...stats(b.m15) }
   ];
-  for (const [id, P] of Object.entries(cfg.profiles)) rows.push({ id, name: P.name, desc: P.desc, on: P.on, params: { fam: P.fam, weak: P.weak, early: P.early, strMin: P.strMin, erMin: P.erMin, trail: P.trail, trailAt: P.trailAt, riskAtr: P.riskAtr, hardSl: P.hardSl, trendFilter: P.trendFilter, entry: P.entry, sig: P.sig, hMin: P.hMin, mMin: P.mMin, exit: P.exit, tpR: P.tpR, beR: P.beR, room: P.room, sess: P.sess, cool: P.cool, reject: P.reject }, open: (st.open[id] || []).length, pend: (st.pend[id] || []).length, ...stats(st.trades[id] || []) });
+  for (const [id, P] of Object.entries(cfg.profiles)) rows.push({ id, name: P.name, desc: P.desc, on: P.on, params: { fam: P.fam, weak: P.weak, early: P.early, strMin: P.strMin, erMin: P.erMin, trail: P.trail, trailAt: P.trailAt, riskAtr: P.riskAtr, hardSl: P.hardSl, trendFilter: P.trendFilter, entry: P.entry, sig: P.sig, hMin: P.hMin, mMin: P.mMin, exit: P.exit, tpR: P.tpR, beR: P.beR, room: P.room, sess: P.sess, cool: P.cool, reject: P.reject, aiBase: P.aiBase, aiT: P.aiT, aiLabel: P.aiLabel, aiGrp: P.aiGrp, noLive: P.noLive, minM: P.minM, hRange: P.hRange, costMaxR: P.costMaxR, partial: P.partial }, open: (st.open[id] || []).length, pend: (st.pend[id] || []).length, ...stats(st.trades[id] || []) });
   // kurva R kumulatif (lama -> baru, maks 200 trade terakhir) untuk proyeksi modal di dashboard
   for (const r of rows) if (r.params && STRAT[r.params.entry]) { const f = (st.trades[r.id] || []).filter(t => t.tOpen >= (st.fwd || Infinity)); r.fwd = { n: f.length, tot: +f.reduce((a, b) => a + b.R, 0).toFixed(2), wr: f.length ? Math.round(f.filter(x => x.R > 0).length / f.length * 100) : null }; }
   for (const r of rows) if (r.params && STRAT[r.params.entry]) { let c = 0; r.curve = [...(st.trades[r.id] || [])].reverse().map(t => +(c += t.R).toFixed(2)); }
@@ -710,6 +717,7 @@ async function setConfig(store, body, mt5) {
     if (isFinite(x.maxActive)) Lc.maxActive = Math.round(clamp(x.maxActive, 1, 6));
     if (typeof x.id === 'string' && x.id !== Lc.id) {
       if (x.id !== '' && !(PROFILES[x.id] && STRAT[PROFILES[x.id].entry])) throw new Error('Varian tidak dikenal untuk eksekusi.');
+      if (x.id !== '' && PROFILES[x.id].noLive) throw new Error('Varian ini hanya untuk paper: ambil untung sebagian belum bisa dikirim ke MT5.');
       const rep = mt5 ? await mt5.get('account_report', { type: 'json' }).catch(() => null) : null;
       if (Lc.id && rep && (rep.positions || []).length) throw new Error('Masih ada posisi real terbuka (' + rep.positions.map(p => p.s).join(', ') + '). Tutup posisi itu (atau tunggu kena SL/TP) sebelum mengganti varian: posisi dari varian lama tidak akan dikelola varian baru.');
       Lc.id = x.id;

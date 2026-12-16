@@ -1068,4 +1068,28 @@ Object.keys(EXTRA).forEach(id => {
   if (['mtf', 'adapt', 'macd'].includes(P.entry)) { P.patternGate = true; if (P.patternWin == null) P.patternWin = 3; }
 });
 
+// ---- Keluarga AI: VARIASI PERBAIKAN AI (30 varian berpasangan, fam:'ai'). Lahir dari studi riwayat 18.294 trade (4-15 Des): winrate rendah karena 44% trade mati <=1 jam,
+// biaya spread memakan edge simbol non-BTC/XAU, dan peringkat "varian untung" tidak bertahan di uji maju antar-periode. Tiap basis punya 10 perlakuan dari SINYAL YANG SAMA,
+// sehingga selisihnya bisa dinilai adil (berpasangan). Semua masih HIPOTESIS sampai punya cukup sinyal (>=100 sinyal per perlakuan, 1-2 minggu).
+const AI_BASES = [['A', 'md1047', 'MACD-LAMBAT/H4filter-M15trigger'], ['B', 'md1007', 'MACD-KLASIK/H4filter-M15trigger'], ['C', 'md1012', 'MACD-KLASIK/H1filter-M15trigger']];
+const AI_F3 = { minM: 5, hRange: [6, 7], costMaxR: 0.10 };
+const AI_T = [
+  ['0', 'BASE', 'pembanding', {}, 'Salinan persis varian dasar (SL 0.8 ATR + BE1, keluar MACDX). Pembanding untuk semua perlakuan lain.'],
+  ['1', 'M15>=5', 'filter', { minM: 5 }, 'Hanya masuk bila syarat M15 terpenuhi >=5 dari 7. Studi: sinyal dengan m15_ok>=5 rata-rata +0.25R lebih baik (belum pasti: selang kepercayaan -0.05 s/d +0.56).'],
+  ['2', 'H1 6-7', 'filter', { hRange: [6, 7] }, 'Hanya masuk bila syarat H1 terpenuhi 6 atau 7 dari 8 (8/8 dan <=5 dilewati). Studi: +0.19R (belum pasti).'],
+  ['3', 'BIAYA<=0.10R', 'filter', { costMaxR: 0.10 }, 'Lewati sinyal bila biaya (spread/SL) lebih dari 0.10R. Studi: biaya memakan laba kotor +526R menjadi bersih -64R; ETH dan USD/JPY ~0.19R per trade, BTC/XAU hanya 0.02-0.03R.'],
+  ['4', 'FILTER-3', 'filter', { ...AI_F3 }, 'Gabungan tiga filter: M15>=5, H1 6-7, biaya<=0.10R. Sedikit sinyal tapi lebih bersih.'],
+  ['5', 'SL1.0 tanpa BE', 'winrate', { riskAtr: 1.0, beR: 0 }, 'Lebih sabar: SL 1.0 ATR tanpa geser BE. Pada trio varian yang sama, winrate naik dari 15-24% ke 30-34% dengan untung/trade turun ~35%.'],
+  ['6', 'SL1.0 +50%@1R', 'winrate', { riskAtr: 1.0, beR: 0, partial: { at: 1, frac: 0.5, be: false }, noLive: true }, 'SL 1.0, tutup 50% posisi di +1R, sisanya mengikuti aturan asli. Winrate naik, untung total turun. HANYA PAPER (tutup sebagian belum bisa dikirim ke MT5).'],
+  ['7', 'SL1.0 +50%@1R +BE sisa', 'winrate', { riskAtr: 1.0, beR: 0, partial: { at: 1, frac: 0.5, be: true }, noLive: true }, 'Seperti nomor 6, tetapi sisa posisi dilindungi BE setelah ambil untung sebagian: hampir tidak ada trade yang berakhir rugi setelah sempat +1R. HANYA PAPER.'],
+  ['8', 'FILTER-3 +SL1.0 tanpa BE', 'gabungan', { ...AI_F3, riskAtr: 1.0, beR: 0 }, 'Gabungan filter-3 dan SL1.0 tanpa BE: kandidat fokus winrate yang masih bisa dieksekusi real.'],
+  ['9', 'FILTER-3 +SL1.0 +50%@1R +BE', 'gabungan', { ...AI_F3, riskAtr: 1.0, beR: 0, partial: { at: 1, frac: 0.5, be: true }, noLive: true }, 'Gabungan filter-3, SL1.0, ambil 50% di +1R, sisa BE: kandidat winrate tertinggi. HANYA PAPER.']
+];
+for (const [b, baseId, baseTxt] of AI_BASES) for (const [code, label, grp, ov, why] of AI_T) {
+  const id = 'ai' + b + code, base = EXTRA[baseId]; if (!base) continue;
+  EXTRA[id] = { ...base, fam: 'ai', aiBase: b, aiT: code, aiLabel: label, aiGrp: grp, ...ov,
+    name: `AI-${b}${code} ${label} [${baseId.replace('md1', 'MD-MTF ')}]`,
+    desc: `VARIASI PERBAIKAN AI -- basis ${b} (${baseTxt}, sama dengan ${baseId.replace('md1', 'MD-MTF ')}). Perlakuan ${code}: ${label}. ${why} Masih hipotesis: butuh >=100 sinyal per perlakuan sebelum disimpulkan.` };
+}
+
 module.exports = { SIGS, EXTRA, guardSl, htfDir, h1Trend, volRatio, impulse, retest, effRatio };
