@@ -21,9 +21,9 @@ Satu aplikasi Netlify memantau dan mengeksekusi banyak akun Exness sekaligus. Ke
 |---|---|---|
 | `EnableExecution` | `true` hanya setelah uji DRY-RUN | pengaman utama |
 | `DryRun` | `false` hanya saat akun siap LIVE | pada `true`, EA hanya memvalidasi |
-| `MaxTotalActive` | `3` (>= maks posisi aktif di dashboard) | EA memblokir bila lebih; batas ini yang memunculkan "Batas total posisi/order aktif EA tercapai" |
+| `MaxTotalActive` | `5` (>= maks posisi aktif di dashboard) | EA memblokir bila lebih; batas ini yang memunculkan "Batas total posisi/order aktif EA tercapai" |
 | `MaxRiskPct` | `2.0` | batas keras: EA menolak order berisiko lebih besar walau dashboard salah isi |
-| `MaxDailyLossPct` | `5.0` (bawaan 25) | EA memblokir order baru bila ekuitas turun sebesar ini dari awal hari; lapis kedua di luar batas rugi harian dashboard |
+| `MaxDailyLossPct` | `50.0` (bawaan 50; turunkan bila ingin lapis kedua lebih ketat) | EA memblokir order baru bila ekuitas turun sebesar ini dari awal hari; lapis kedua di luar batas rugi harian dashboard |
 | `AllowLiveAccount` | `true` hanya untuk akun real yang sudah diuji | |
 
 ## Gerbang server (Netlify → Environment variables)

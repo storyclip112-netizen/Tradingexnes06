@@ -32,8 +32,8 @@ function clean(patch, cur, liveCapable) {
   if (p.riskPct !== undefined) { const n = Number(p.riskPct); if (!(Number.isFinite(n) && n >= 0.05 && n <= 10)) throw new Error('Risiko per trade harus 0,05-10%.'); o.riskPct = n; }
   if (p.lotMode !== undefined) { if (!['pct', 'sl'].includes(p.lotMode)) throw new Error('Mode lot harus pct atau sl.'); o.lotMode = p.lotMode; }
   if (p.maxSlCostPct !== undefined) o.maxSlCostPct = num(p.maxSlCostPct, 1, 50, cur.maxSlCostPct);
-  if (p.maxActive !== undefined) { const n = Math.round(Number(p.maxActive)); if (!(n >= 1 && n <= 10)) throw new Error('Maks posisi aktif harus 1-10.'); o.maxActive = n; }
-  if (p.maxLossPct !== undefined) { const n = Number(p.maxLossPct); if (!(Number.isFinite(n) && n >= 0.5 && n <= 25)) throw new Error('Batas rugi harian harus 0,5-25%.'); o.maxLossPct = n; }
+  if (p.maxActive !== undefined) { const n = Math.round(Number(p.maxActive)); if (!(n >= 1 && n <= 5)) throw new Error('Maks posisi aktif harus 1-5.'); o.maxActive = n; }
+  if (p.maxLossPct !== undefined) { const n = Number(p.maxLossPct); if (!(Number.isFinite(n) && n >= 0.5 && n <= 50)) throw new Error('Batas rugi harian harus 0,5-50%.'); o.maxLossPct = n; }
   if (p.strict !== undefined) o.strict = !!p.strict; // true = tahan order LIVE sampai varian lolos syarat data (opsional). Default false = bisa langsung LIVE.
   if ((o.mode !== cur.mode || o.id !== cur.id) && o.mode !== 'off') o.modeSince = Date.now(); // penilaian kesiapan dihitung dari trade setelah titik ini
   return o;
