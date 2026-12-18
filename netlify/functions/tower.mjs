@@ -13,7 +13,7 @@ export default async req => {
     const store = getStore('tower');
     let sheetRes = null;
     if (owner) { try { await gsheet.ensure(store, getStore('lab')); } catch (e) { /* Sheets opsional */ } }
-    if (wantRun) { await tower.runOnce(store, false, getStore('mt5-trading'), getStore('lab')); try { await lab.runLab(getStore('lab'), store, getStore('mt5-trading'), false); } catch (e) { /* lab terpisah */ } }
+    if (wantRun) { await tower.runOnce(store, false, getStore('mt5-trading'), getStore('lab')); try { await lab.runLab(getStore('lab'), store, getStore('mt5-trading'), false, undefined, { regStore: getStore('mt5-accounts'), mk: n => getStore(n) }); } catch (e) { /* lab terpisah */ } }
     if (req.method === 'POST') {
       const b = await req.json().catch(() => ({}));
       if (b.action === 'config' && b.config) {

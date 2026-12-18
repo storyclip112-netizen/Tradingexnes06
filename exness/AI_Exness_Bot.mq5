@@ -31,7 +31,7 @@ input int    PollSeconds          = 3;
 input long   MagicNumber          = 20261120;
 input int    MaxActiveOrders      = 1;
 input bool   ReportAccount        = true;
-input int    MaxTotalActive       = 1;    // total posisi + order aktif milik EA ini
+input int    MaxTotalActive       = 3;    // total posisi + order aktif milik EA ini (batas keras EA; batas per akun diatur di dashboard, harus <= ini)
 input double MaxDailyLossPct      = 25.0;  // blokir order baru jika ekuitas turun sebesar ini dari awal hari (GMT)
 input int    PendingExpirySeconds = 7200; // pending limit kedaluwarsa otomatis
 input bool   DryRun               = true; // true = validasi penuh dan hitung lot, tetapi TIDAK mengirim order
@@ -45,7 +45,7 @@ bool Http(const string method,const string url,const string body,string &answer)
    char data[],result[]; string result_headers;
    ArrayResize(data,0);
    if(method=="POST") { int n=StringToCharArray(body,data,0,WHOLE_ARRAY,CP_UTF8); if(n>0) ArrayResize(data,n-1); }
-   string headers="Content-Type: application/json\r\nx-ea-key: "+EaKey+"\r\n";
+   string headers="Content-Type: application/json\r\nx-ea-key: "+EaKey+"\r\nx-ea-account: "+(string)AccountInfoInteger(ACCOUNT_LOGIN)+"\r\n"; // nomor akun: server memisahkan antrean/laporan tiap akun (multi-akun)
    ResetLastError();
    int code=WebRequest(method,url,headers,10000,data,result,result_headers);
    if(code==-1){ Print("WebRequest error ",GetLastError(),". Tambahkan domain Netlify ke Tools > Options > Expert Advisors > Allow WebRequest."); return false; }

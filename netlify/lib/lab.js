@@ -4,7 +4,7 @@
 // - Semua hasil dalam satuan R (1R = jarak entry ke SL), sudah dikurangi biaya spread, supaya adil dibandingkan antar plan.
 const core = require('./core');
 const tower = require('./tower');
-const livelab = require('./livelab'), liveq = require('./liveq');
+const livelab = require('./livelab'), liveq = require('./liveq'), accounts = require('./accounts');
 const { SIGS, EXTRA, guardSl, htfDir, h1Trend, volRatio, effRatio } = require('./labsig');
 
 const BAD = ['TERLEWAT', 'BATAL', 'PASAR SEPI'];
@@ -506,6 +506,52 @@ function patternOk(bars, dir, win) {
   }
   return false;
 }
+// ---------- Evaluasi STATELESS syarat varian MACD (+pola adaptif) untuk dashboard ----------
+// Urutan dan angka identik dengan stepMacd, supaya kartu dashboard menampilkan syarat yang sama persis dengan yang dipakai Lab/eksekusi.
+// v = candle M15 tertutup, vh = candle H1. Mengembalikan daftar syarat H1 (tren & rezim) dan M15 (pemicu), rencana, dan putusan.
+function evalMacd(P, sym, v, vh, specs, cfg) {
+  cfg = cfg || {}; const f = x => (x == null ? null : x);
+  const out = { name: P.name, macd: `${P.macdFast}/${P.macdSlow}/${P.macdSig}`, trigger: (P.triggerTf || 'm15').toUpperCase(), filter: (P.filterTf || []).map(x => x.toUpperCase()), win: P.patternWin || 3, adxMin: P.patternAdaptive ? (P.patternAdaptive.adxMin || 20) : null, riskAtr: P.riskAtr, exit: P.exit, h1: [], m15: [], dir: null, verdict: 'DATA KURANG', ready: false };
+  const excluded = (P.excludeSymbols && P.excludeSymbols.includes(sym)) || (P.symbols && !P.symbols.includes(sym));
+  const h4 = vh && vh.length >= 8 ? core.resampleAlt(vh, 4) : [], m30 = v && v.length >= 4 ? core.resampleAlt(v, 2) : [];
+  const dataOk = !!(vh && vh.length >= 60 && v && v.length >= 60 && h4.length >= 35);
+  out.h1.push([`Simbol diizinkan${excluded ? ' (' + sym + ' dibuang dari varian ini)' : ''}`, !excluded, 1]);
+  out.h1.push([`Data cukup (M15 ${v ? v.length : 0}, H1 ${vh ? vh.length : 0}, H4 ${h4.length} candle)`, dataOk, 1]);
+  if (!dataOk || excluded) { out.verdict = excluded ? 'SIMBOL DIBUANG' : 'DATA KURANG'; return out; }
+  const tb = tf => tfBarsOf(tf, v, vh, h4, m30), trigBars = tb(P.triggerTf || 'm15');
+  const mNow = macdReg(trigBars, P.macdFast, P.macdSlow, P.macdSig), mPrev = macdReg(trigBars.slice(0, -1), P.macdFast, P.macdSlow, P.macdSig);
+  if (!mNow) { out.verdict = 'DATA KURANG'; return out; }
+  const dir = mNow.bull ? 'BUY' : 'SELL'; out.dir = dir;
+  // umur cross terakhir (candle yang lalu), maksimal ditelusuri 80 candle
+  let ago = null; for (let k = 0; k < 80 && trigBars.length - k > P.macdSlow + P.macdSig + 3; k++) { const a = macdReg(trigBars.slice(0, trigBars.length - k), P.macdFast, P.macdSlow, P.macdSig), b = macdReg(trigBars.slice(0, trigBars.length - k - 1), P.macdFast, P.macdSlow, P.macdSig); if (a && b && a.bull !== b.bull) { ago = k; break; } }
+  out.crossAgo = ago; const fresh = !!(mPrev && mPrev.bull !== mNow.bull);
+  // --- H1: tren dan rezim ---
+  let aligned = true; const fd = [];
+  for (const ftf of (P.filterTf || [])) { const mf = macdReg(tb(ftf), P.macdFast, P.macdSlow, P.macdSig); const ok = !!(mf && ((dir === 'BUY' && mf.bull) || (dir === 'SELL' && !mf.bull))); if (!ok) aligned = false; fd.push([`MACD ${ftf.toUpperCase()} ${P.macdFast}/${P.macdSlow}/${P.macdSig} searah ${dir} (${mf ? (mf.bull ? 'bullish' : 'bearish') + ', histogram ' + (mf.hist >= 0 ? '+' : '') + (+mf.hist.toPrecision(3)) : 'belum cukup data'})`, ok, 1]); }
+  out.h1.push(...fd);
+  let trending = null, adxv = null;
+  if (P.patternAdaptive) { const pa = P.patternAdaptive; adxv = adxOf(tb(pa.tf || 'h1').slice(0, -1), 14); trending = adxv != null && adxv >= (pa.adxMin || 20); out.adx = adxv != null ? +adxv.toFixed(1) : null;
+    out.h1.push([`ADX H1 ${adxv != null ? adxv.toFixed(1) : '–'} ${trending ? '>=' : '<'} ${pa.adxMin || 20} (${trending ? 'tren kuat: MACD saja cukup' : 'ranging/lemah: WAJIB ada pola candlestick'})`, !!trending, 0]); }
+  const Aref = P.unit === 'h4' ? core.atr(h4) : P.unit === 'm30' ? core.atr(m30) : P.unit === 'm15' ? core.atr(v) : core.atr(vh), price = v[v.length - 1].c;
+  const unit = (P.riskAtr || 1) * Aref, spr = specs ? sprOf(specs, sym) : null, cost = costOf(specs || [], sym, unit, cfg.costR != null ? cfg.costR : 0.1);
+  const sprOk = !(spr && P.sprMaxR > 0 && spr / unit > P.sprMaxR), costOk = !(P.costMaxR > 0 && cost > P.costMaxR);
+  out.h1.push([`Biaya spread ${cost}R${P.sprMaxR > 0 || P.costMaxR > 0 ? ' (batas ' + (P.costMaxR || P.sprMaxR) + 'R)' : ' (info, tanpa batas di varian ini)'}`, sprOk && costOk, (P.sprMaxR > 0 || P.costMaxR > 0) ? 1 : 0]);
+  // --- M15: pemicu ---
+  out.m15.push([`MACD ${out.trigger} ${P.macdFast}/${P.macdSlow}/${P.macdSig} baru cross ke ${dir} pada candle terakhir (${fresh ? 'ya' : ago != null ? 'cross terakhir ' + ago + ' candle lalu, tidak dihitung' : 'belum ada cross baru'})`, fresh, 1]);
+  const names = []; for (let k = 0; k < out.win && trigBars.length - k >= 8; k++) for (const p of candlePatterns(trigBars.slice(0, trigBars.length - k))) if (p.dir === dir) names.push(p.name + (k ? ` (${k} candle lalu)` : ''));
+  const patOk = names.length > 0; out.patterns = names;
+  if (P.patternGate) out.m15.push([`Pola candlestick ${dir === 'BUY' ? 'bullish' : 'bearish'} dalam ${out.win} candle (${patOk ? names.join(', ') : 'belum ada'})`, patOk, 1]);
+  else if (P.patternAdaptive) out.m15.push([trending ? `Pola candlestick tidak wajib, tren kuat (${patOk ? 'ada: ' + names.join(', ') : 'tidak ada'})` : `Pola candlestick ${dir === 'BUY' ? 'bullish' : 'bearish'} dalam ${out.win} candle (${patOk ? names.join(', ') : 'belum ada'})`, trending ? true : patOk, trending ? 0 : 1]);
+  out.m15.push([`ATR ${out.trigger === 'M15' ? 'M15' : P.unit.toUpperCase()} valid; SL = ${P.riskAtr}x ATR (${Aref > 0 ? +unit.toPrecision(4) : '–'})`, Aref > 0, 1]);
+  out.m15.push([`Keluar: ${P.exit === 'macdx' ? 'MACD ' + out.trigger + ' berbalik arah' : P.exit}${P.beR > 0 ? ' · SL geser BE di +' + P.beR + 'R' : ''}${P.tpR > 0 ? ' · TP ' + P.tpR + 'R' : ' · tanpa TP tetap'}`, true, 0]);
+  const buy = dir === 'BUY', dd = price > 1000 ? 2 : price > 100 ? 3 : 5;
+  out.plan = { entry: +price.toFixed(dd), sl: Aref > 0 ? +(buy ? price - unit : price + unit).toFixed(dd) : null, tp: P.tpR > 0 ? +(buy ? price + P.tpR * unit : price - P.tpR * unit).toFixed(dd) : null, slDist: Aref > 0 ? +unit.toPrecision(4) : null, cost };
+  const need = [...out.h1, ...out.m15].filter(x => x[2]), okAll = need.every(x => x[1]) && Aref > 0;
+  out.ready = okAll; out.h1Ok = out.h1.filter(x => x[2] && x[1]).length; out.h1Need = out.h1.filter(x => x[2]).length; out.m15Ok = out.m15.filter(x => x[2] && x[1]).length; out.m15Need = out.m15.filter(x => x[2]).length;
+  out.verdict = okAll ? 'SIAP ENTRY' : !aligned ? `H1 BELUM SEARAH ${dir}` : !fresh ? 'MENUNGGU CROSS BARU' : P.patternAdaptive && !trending && !patOk ? 'RANGING: BUTUH POLA' : 'BELUM LENGKAP';
+  return out;
+}
+const liveCapable = id => !!(PROFILES[id] && STRAT[PROFILES[id].entry] && !PROFILES[id].noLive);
 function stepMacd(st, id, P, cfg, sym, g, v, specs, asset, vh = []) {
   if (P.symbols && !P.symbols.includes(sym)) return;
   if (P.excludeSymbols && P.excludeSymbols.includes(sym)) return;
@@ -647,7 +693,7 @@ const defaultLoader = async (store, sym, tcfg, labCfg = {}) => {
   const v = (await core.candles(sym, tcfg.ltf, 100, 50000, src)).slice(0, -1), vh = await tower.htfData(store, sym, tcfg.htf, src);
   return { v, vh, src };
 };
-async function runLab(store, tstore, mt5, manual, loader = defaultLoader) {
+async function runLab(store, tstore, mt5, manual, loader = defaultLoader, accCtx) {
   const lk = await store.get('run_lock', { type: 'json' }).catch(() => null);
   if (lk && Date.now() - lk.t < 100000) return { skipped: true };
   await store.setJSON('run_lock', { t: Date.now() }).catch(() => null);
@@ -656,7 +702,8 @@ async function runLab(store, tstore, mt5, manual, loader = defaultLoader) {
     if (!cfg.enabled || (!tcfg.enabled && !manual)) return { skipped: 'nonaktif' };
     core.setStore(tstore); // arahkan core ke penyimpanan data EA (px_*); tanpa ini pickSource selalu memilih Twelve Data
     const st = await getState(store); if (!st.fwd) st.fwd = Date.now(); // penanda awal uji maju bersih (varian baru dipilih setelah melihat data sebelum ini)
-    const acc = mt5 ? await mt5.get('account_report', { type: 'json' }).catch(() => null) : null, specs = acc ? acc.specs : null;
+    const acc = mt5 ? await mt5.get('account_report', { type: 'json' }).catch(() => null) : null;
+    let specs = acc ? acc.specs : null;
     // konteks eksekusi real untuk varian live (satu kali per putaran)
     const L = cfg.live, liveOn = !!(L.on && L.id && cfg.profiles[L.id] && !!STRAT[cfg.profiles[L.id].entry]);
     const ta = tcfg.auto || {}, lctx = { far: +process.env.G62_TP_FAR_R || 10, opens: 0, kill: false, lossPct: 0, maxLoss: ta.maxDailyLossPct || 25, conflict: !!(ta.enabled && ta.dryRun === false && (ta.method || 'plan') !== 'lab') }; // conflict: order otomatis lama masih LIVE
@@ -665,6 +712,24 @@ async function runLab(store, tstore, mt5, manual, loader = defaultLoader) {
       lctx.kill = !!((tcfg.auto || {}).kill || (kl && kl.on));
       const d0 = day && day.d === today ? day.equity : (acc && acc.equity); lctx.lossPct = d0 > 0 && acc ? (d0 - acc.equity) / d0 * 100 : 0;
     }
+    // Daftar tujuan eksekusi: akun tunggal lama (cfg.live) + semua akun terdaftar yang modenya dry/live. Keputusan masuk/keluar varian dihitung SEKALI lalu diteruskan ke tiap akun
+    // dengan konfigurasi, ukuran lot, batas rugi harian, kill switch, dan antreannya sendiri.
+    const targets = [];
+    if (liveOn && mt5) targets.push({ name: 'utama', L, mt5, acc, ctx: lctx, specs });
+    if (accCtx && accCtx.regStore && accCtx.mk) {
+      const reg = await accounts.load(accCtx.regStore);
+      for (const [login, a] of Object.entries(reg.accounts)) {
+        if (a.mode === 'off' || !liveCapable(a.id)) continue;
+        try {
+          const m = accCtx.mk(accounts.storeName(login)), ar = await m.get('account_report', { type: 'json' }).catch(() => null), La = accounts.toLive(a, login);
+          const c = { far: lctx.far, opens: 0, kill: !!(tcfg.auto || {}).kill, lossPct: 0, maxLoss: a.maxLossPct || 3, conflict: false };
+          if (!La.dryRun) { const kl = await m.get('auto_kill', { type: 'json' }).catch(() => null), day = await m.get('auto_day', { type: 'json' }).catch(() => null), today = new Date().toISOString().slice(0, 10); c.kill = c.kill || !!(kl && kl.on); const d0 = day && day.d === today ? day.equity : (ar && ar.equity); c.lossPct = d0 > 0 && ar ? (d0 - ar.equity) / d0 * 100 : 0; }
+          targets.push({ name: login, L: La, mt5: m, acc: ar, ctx: c, specs: ar ? ar.specs : null });
+        } catch (e) { livelab.lg(st, 'ERR', `akun ${login}: ${String(e.message).slice(0, 100)}`); }
+      }
+    }
+    if (!specs) { const t = targets.find(x => x.specs); if (t) specs = t.specs; }
+    const liveIds = new Set(targets.map(t => t.L.id));
     const syms = (Array.isArray(tcfg.symbols) ? tcfg.symbols : []).filter((it, i, a) => it && it.s && a.findIndex(x => x && String(x.s).toUpperCase().replace(/[^A-Z0-9]/g, '') === String(it.s).toUpperCase().replace(/[^A-Z0-9]/g, '')) === i).slice(0, 6);
     for (const it of syms) {
       const sym = it.s, asset = tower.assetOf(sym, it.a);
@@ -674,15 +739,18 @@ async function runLab(store, tstore, mt5, manual, loader = defaultLoader) {
         if ((st.last[sym] || {}).t === lastT) continue; // belum ada candle M15 baru
         const g = core.god(vh, v, tcfg.rr, { h: tcfg.htf, l: tcfg.ltf, m15Min: 1 });
         for (const [id, P] of Object.entries(cfg.profiles)) {
-          const isLive = liveOn && id === L.id; // varian live selalu dijalankan walau tombol 'on' lab-nya mati
+          const isLive = liveIds.has(id); // varian yang diikuti akun live/dry selalu dijalankan walau tombol 'on' lab-nya mati
           if (!(P.on || isLive)) continue;
           if (!STRAT[P.entry]) { stepProfile(st, id, P, cfg, sym, g, v, specs, asset, vh); continue; }
           const stepFn = STRAT[P.entry];
           const before = isLive ? livelab.snap(st, id, sym) : null, t0 = isLive ? (st.trades[id] || [])[0] : null;
           stepFn(st, id, P, cfg, sym, g, v, specs, asset, vh);
-          if (isLive && mt5) {
-            try { await livelab.handle({ st, L, id, P, sym, before, after: livelab.snap(st, id, sym), openPos: (st.open[id] || []).find(o => o.s === sym), tradeNew: (st.trades[id] || [])[0] !== t0 ? (st.trades[id] || [])[0] : null, price: v[v.length - 1].c, lastT, specs, acc, mt5, tcfg, ctx: lctx, exName: core.exName, stats }); }
-            catch (e) { livelab.lg(st, 'ERR', `${sym}: ${String(e.message).slice(0, 100)}`); }
+          if (isLive) {
+            const after = livelab.snap(st, id, sym), openPos = (st.open[id] || []).find(o => o.s === sym), tradeNew = (st.trades[id] || [])[0] !== t0 ? (st.trades[id] || [])[0] : null;
+            for (const t of targets.filter(x => x.L.id === id)) {
+              try { await livelab.handle({ st, L: t.L, id, P, sym, before, after, openPos, tradeNew, price: v[v.length - 1].c, lastT, specs: t.specs || specs, acc: t.acc, mt5: t.mt5, tcfg, ctx: t.ctx, exName: core.exName, stats }); }
+              catch (e) { livelab.lg(st, 'ERR', `${t.L.tag ? '[' + t.L.tag + '] ' : ''}${sym}: ${String(e.message).slice(0, 100)}`); }
+            }
           }
         }
         st.last[sym] = { t: lastT, status: g.status, hOk: g.h.ok, mOk: g.m.ok, price: v[v.length - 1].c, dir: g.dir, atr: +core.atr(v).toFixed(8), atrH1: vh && vh.length > 20 ? +core.atr(vh.slice(0, -1)).toFixed(8) : null, atrH4: vh && vh.length > 70 ? +core.atr(core.resampleAlt(vh.slice(0, -1), 4)).toFixed(8) : null, src: src || null, vol: v.slice(-21).every(x => x.vol > 0) ? 'tick' : 'proxy', at: Date.now() };
@@ -754,4 +822,4 @@ async function history(store, id) {
   const cfg = await getCfg(store), st = await getState(store), P = cfg.profiles[id]; if (!P) return { id, error: 'varian tidak dikenal' };
   return { id, name: P.name, desc: P.desc, fwd: st.fwd || null, open: (st.open[id] || []).map(p => ({ s: p.s, dir: p.dir, entry: p.entry, sl: p.sl, tp: p.tp, since: p.t0, price: (st.last[p.s] || {}).price != null ? (st.last[p.s] || {}).price : null })), trades: (st.trades[id] || []).slice(0, 200) };
 }
-module.exports = { history, PROFILES, getCfg, getState, runLab, summary, setConfig, reset, stepProfile, stepFlip, stepTrend, stepMtf, stepAdapt, stepMacd, stats, fresh, costOf };
+module.exports = { history, PROFILES, getCfg, getState, runLab, summary, setConfig, reset, stepProfile, stepFlip, stepTrend, stepMtf, stepAdapt, stepMacd, evalMacd, stats, fresh, costOf, liveCapable };

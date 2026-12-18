@@ -39,14 +39,15 @@ function sizing(L, acc, sp, dist) {
 // Dipanggil sesudah stepFlip untuk varian live. before/after = potret posisi virtual lab; tradeNew = trade yang baru tertutup (bila ada).
 async function handle(c) {
   const { st, L, id, P, sym, before, after, tradeNew, price, specs, acc, mt5, tcfg, ctx, exName } = c, symbol = exName(sym).replace(/[^A-Za-z0-9._#-]/g, '').slice(0, 24);
+  const lgx = (k, m) => lg(st, k, (L.tag ? '[' + L.tag + '] ' : '') + m);
   const real = ((acc && acc.positions) || []).filter(p => p.s === symbol), dry = !!L.dryRun, tag = dry ? '[DRY] ' : '';
   // Perlindungan kirim ganda: tiap keputusan (varian, simbol, candle, jenis) hanya boleh masuk antrean sekali, walau putaran lab diulang setelah gagal menyimpan state.
   const once = async k => { if (dry) return true; const key = 'lsent_' + String(k).replace(/[^A-Za-z0-9_]/g, '_').slice(0, 120); if (await mt5.get(key, { type: 'json' }).catch(() => null)) return false; await mt5.setJSON(key, { t: Date.now() }).catch(() => null); return true; };
   const send = async it => { if (dry) return true; if (it.side === 'MODIFY') await liveq.dropFor(mt5, symbol, ['MODIFY']); else if (it.side === 'CLOSE') await liveq.dropFor(mt5, symbol, ['MODIFY']); await liveq.enqueue(mt5, { id: cid('L'), symbol, variant: P.name, ...it }); return true; };
   // 1) posisi virtual tertutup -> samakan: tutup posisi real simbol ini bila masih ada (aman bila sudah tertutup oleh SL/TP broker)
   if (before && tradeNew) {
-    if (real.length) { if (!(await once(`c_${id}_${symbol}_${c.lastT}`))) return; await send({ side: 'CLOSE', ticket: 0, sl: 0, tp: 0, expiresAt: Date.now() + 20 * 60000, note: tradeNew.res }); lg(st, 'CLOSE', `${tag}${sym}: tutup posisi real (${tradeNew.res}, R ${tradeNew.R}) [${P.name}]`); }
-    else lg(st, 'INFO', `${tag}${sym}: posisi virtual selesai (${tradeNew.res}, R ${tradeNew.R}); tidak ada posisi real untuk ditutup`);
+    if (real.length) { if (!(await once(`c_${id}_${symbol}_${c.lastT}`))) return; await send({ side: 'CLOSE', ticket: 0, sl: 0, tp: 0, expiresAt: Date.now() + 20 * 60000, note: tradeNew.res }); lgx('CLOSE', `${tag}${sym}: tutup posisi real (${tradeNew.res}, R ${tradeNew.R}) [${P.name}]`); }
+    else lgx('INFO', `${tag}${sym}: posisi virtual selesai (${tradeNew.res}, R ${tradeNew.R}); tidak ada posisi real untuk ditutup`);
   }
   // 2) posisi virtual baru -> OPEN market
   if (after && (!before || before.tOpen !== after.tOpen)) {
@@ -70,16 +71,16 @@ async function handle(c) {
     let sz = null;
     if (acc && acc.equity) { sz = sizing(L, acc, sp, dist); if (!sz.ok) hold.push(sz.msg); } else if (!dry) hold.push('data akun belum ada');
     const desc = `${after.dir} ${symbol} @${entry} SL ${sl} TP ${pos.tp != null ? tp : 'jauh ' + tp}`;
-    if (hold.length) lg(st, 'HOLD', `${tag}${sym}: ${desc} DITAHAN: ${hold.join('; ')} [${P.name}]`);
-    else if (!(await once(`o_${id}_${symbol}_${pos.t0}`))) lg(st, 'INFO', `${sym}: OPEN untuk candle ${pos.t0} sudah pernah dikirim; dilewati agar tidak ganda`);
+    if (hold.length) lgx('HOLD', `${tag}${sym}: ${desc} DITAHAN: ${hold.join('; ')} [${P.name}]`);
+    else if (!(await once(`o_${id}_${symbol}_${pos.t0}`))) lgx('INFO', `${sym}: OPEN untuk candle ${pos.t0} sudah pernah dikirim; dilewati agar tidak ganda`);
     else {
       const wgt = pos.w && pos.w !== 1 ? pos.w : 1; if (sz && wgt !== 1) sz.riskPct = Math.max(0.05, +(sz.riskPct * wgt).toFixed(3));
       await send({ side: after.dir, entry, sl, tp, riskPct: sz ? sz.riskPct : 0, slMode: !!(sz && sz.slMode), mode: 'market', expiresAt: Date.now() + 4 * 60000, note: `lab ${P.name}` });
-      ctx.opens++; lg(st, 'OPEN', `${tag}${sym}: ${dry ? 'akan OPEN ' : 'OPEN dikirim ke antrean EA: '}${desc} · ${sz ? sz.note : 'tanpa data akun'} [${P.name}]`);
+      ctx.opens++; lgx('OPEN', `${tag}${sym}: ${dry ? 'akan OPEN ' : 'OPEN dikirim ke antrean EA: '}${desc} · ${sz ? sz.note : 'tanpa data akun'} [${P.name}]`);
     }
   } else if (before && after && before.tOpen === after.tOpen && after.sl != null && before.sl !== after.sl) {
     // 3) SL virtual bergeser (impas atau trailing) -> geser SL real (hanya mengetatkan)
-    if (real.length && P.hardSl) { if (!(await once(`m_${id}_${symbol}_${c.lastT}_${after.sl}`))) return; await send({ side: 'MODIFY', ticket: 0, entry: 0, sl: Number((+after.sl).toPrecision(9)), tp: 0, riskPct: 0, expiresAt: Date.now() + 20 * 60000, note: after.sl === snapEntry(c) ? 'impas' : 'trailing' }); lg(st, 'MODIFY', `${tag}${sym}: geser SL real ke ${Number((+after.sl).toPrecision(9))} [${P.name}]`); }
+    if (real.length && P.hardSl) { if (!(await once(`m_${id}_${symbol}_${c.lastT}_${after.sl}`))) return; await send({ side: 'MODIFY', ticket: 0, entry: 0, sl: Number((+after.sl).toPrecision(9)), tp: 0, riskPct: 0, expiresAt: Date.now() + 20 * 60000, note: after.sl === snapEntry(c) ? 'impas' : 'trailing' }); lgx('MODIFY', `${tag}${sym}: geser SL real ke ${Number((+after.sl).toPrecision(9))} [${P.name}]`); }
   }
 }
 const snapEntry = c => { const p = (c.openPos || {}); return p.entry; };
