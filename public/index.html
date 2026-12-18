@@ -164,6 +164,22 @@ html[data-theme="light"] .pl{background:linear-gradient(160deg,#0b78c91a,var(--c
 .ccWarn{border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);border-radius:10px;padding:8px 12px;font-size:12.5px;margin-top:10px}
 
 .ac .rd{border-top:1px dashed var(--bd);margin-top:10px;padding-top:10px}
+
+.vpick{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border-radius:9px;border:1px solid var(--bd);background:var(--so);color:inherit;cursor:pointer;font:inherit;text-transform:none;letter-spacing:0}
+.vpick .vn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:600}.vpick .chev{opacity:.6;font-size:11px}
+.vpick:hover{border-color:#38bdf8}.vstat{display:block;font-size:11px;color:var(--mu);margin-top:3px;text-transform:none;letter-spacing:0}
+.ccPk{position:fixed;inset:0;z-index:9999;background:rgba(3,8,20,.72);display:flex;align-items:center;justify-content:center;padding:14px}
+.ccPkM{width:min(1000px,100%);max-height:92vh;display:flex;flex-direction:column;border:1px solid var(--bd);border-radius:14px;background:var(--cd);box-shadow:0 20px 60px rgba(0,0,0,.55);overflow:hidden}
+.ccPkM header{padding:14px 16px 10px;border-bottom:1px solid var(--bd)}.ccPkM h3{margin:0 0 8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ccPkM .srch{width:100%;padding:10px 12px;font-size:14px;border-radius:9px}
+.ccPkF{display:flex;flex-wrap:wrap;gap:6px 8px;margin-top:9px;align-items:center;font-size:12px}
+.ccPkF .chip{padding:4px 10px;border-radius:999px;border:1px solid var(--bd);background:var(--so);cursor:pointer;font-size:11.5px;color:inherit}.ccPkF .chip.on{border-color:#38bdf8;color:#38bdf8;background:rgba(56,189,248,.1)}
+.ccPkL{overflow:auto;flex:1;min-height:120px}
+.pkr{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:9px 16px;border-bottom:1px solid var(--bd);align-items:center}.pkr:hover{background:rgba(56,189,248,.06)}.pkr.cur{background:rgba(52,211,153,.08)}
+.pkr .nm{font-size:13px;font-weight:600;word-break:break-word}.pkr .meta{grid-column:1;font-size:11.5px;color:var(--mu);display:flex;flex-wrap:wrap;gap:4px 12px}
+.pkr .meta b{color:inherit}.pkr button{grid-column:2;grid-row:1/3;align-self:center}
+.ccPkM footer{padding:10px 16px;border-top:1px solid var(--bd);display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:12px}
+@media(max-width:640px){.ccPk{padding:0}.ccPkM{max-height:100vh;height:100%;border-radius:0}}
 </style><script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script></head><body><div class="w">
 <header class="top"><div class="brand"><div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></div><div><h1>Trading AI Monitor</h1><div class="mu">Forex &amp; saham · harga hampir realtime · rencana AI diperiksa kode</div></div></div><div class="hr"><div class="ses" id="ses"></div><div class="clk" id="clk"></div><button id="themeBtn" class="themeBtn" title="Ganti tampilan gelap/terang">🌙</button></div></header>
 <section id="cc" class="ownerOnly" style="display:none"></section>
@@ -580,10 +596,7 @@ function mpHTML(x){const m=x.mp;if(!m)return x.mpError?`<div class="wn">${esc(x.
   +blk('Analisa '+M,'pemicu entry',m.m15,m.m15Ok,m.m15Need,ready?'SIAP ENTRY':esc(m.verdict))
   +`<div class="plan2"><div><span>Entry ${m.dir||''} (market)</span><b>${p.entry!=null?p.entry:'–'}</b></div><div><span>Stop loss (${m.riskAtr}× ATR)</span><b class="dn">${p.sl!=null?p.sl:'–'}</b></div><div><span>Keluar</span><b class="up" style="font-size:12px">${m.exit==='macdx'?'MACD '+m.trigger+' balik':esc(m.exit)}</b></div><div><span>Jarak SL</span><b>${p.slDist!=null?p.slDist:'–'}</b></div></div>`
   +`<div class="mu">Arah MACD ${m.trigger}: <b class="${dirc}">${m.dir||'–'}</b> · ${crossTxt} · ${ready?'<b class="up">semua syarat inti terpenuhi: Lab dan eksekusi akan membuka trade ini</b>':'trade hanya dibuka bila semua syarat inti ✓ pada candle cross baru'}</div></section>`}
-function mpSelHTML(){const rows=(typeof labD!=='undefined'&&labD&&labD.rows)?labD.rows.filter(r=>r.params&&r.params.entry==='macd'&&(r.n||0)>=15):[];
- const top=[...rows].sort((a,b)=>(b.wr||0)-(a.wr||0)).slice(0,24),cur=mpVar(),def=[['npc061','MACD+POLA 061 (M15/CEPAT/ADX20/WIN2)'],['npc121','MACD+POLA 121 (M15/LAMBAT/ADX25/WIN2)'],['npc073','MACD+POLA 073 (M15/CEPAT/ADX25/WIN2)'],['npc124','MACD+POLA 124 (M15/LAMBAT/ADX25/WIN4)']];
- const opts=(top.length?top.map(r=>[r.id,r.name+' · WR '+r.wr+'% · '+r.n+' trade']):def);if(!opts.some(o=>o[0]===cur))opts.unshift([cur,cur]);
- return`<label class="mu" style="margin-left:10px">Syarat kartu mengikuti <select id="mpSel">${opts.map(o=>`<option value="${esc(o[0])}" ${o[0]===cur?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`}
+function mpSelHTML(){return`<label class="mu" style="margin-left:10px">Syarat kartu mengikuti <button type="button" id="mpPick" class="vpick" style="display:inline-flex;width:auto;max-width:340px"><span class="vn">${esc(ccVarName(mpVar()))}</span><span class="chev">▾ cari</span></button></label>`}
 function cards(sy){$('gr').innerHTML=sy.map(s=>{const x=data[s];if(!x)return'';if($('fo').checked&&x.god&&x.god.h&&!x.god.h.layak)return'';
  if(x.error)return`<article class="c2"><div class="sy">${symHTML(s)}</div><div class="wn" style="margin-top:8px">${esc(x.error)}</div></article>`;
  const g=x.god,up=x.chg>=0,H=lbl($('hv').value),M=lbl($('iv').value),cl=g?stc(g.status):'mu',rc=g?(g.skor>=85?'var(--up)':g.skor>=60?'var(--wa)':'#7d89ad'):'#7d89ad';
@@ -592,7 +605,7 @@ function cards(sy){$('gr').innerHTML=sy.map(s=>{const x=data[s];if(!x)return'';i
  <div class="kp"><span class="${x.src==='exness'?'up':''}" title="Sumber data harga">${x.src==='exness'?'● Exness':'Twelve Data'}${x.src!=='exness'&&x.srcWhy?' · '+esc(x.srcWhy):''}</span><span>Tren ${x.trend}</span><span>RSI ${x.rsi}</span><span>ATR ${+x.atr.toPrecision(3)}</span>${g?`<span class="${cl}">${esc(g.status)}</span>`:''}${(x.signals||[]).slice(0,2).map(t=>`<span>${esc(t)}</span>`).join('')}</div>
  ${x.mp?mpHTML(x):mtfHTML(x)+hHTML(x)+mHTML(x)}${x.mp?`<details class="legacy" style="margin-top:6px"><summary class="mu">Analisa lama (zona/plan God 62 H1 dan M15)</summary>${mtfHTML(x)}${hHTML(x)}${mHTML(x)}</details>`:''}
  <div class="acts"><button class="pri" data-a="${esc(s)}" data-m="htf">Analisa ${H}</button><button data-i="${esc(s)}" data-m="htf" title="Analisa ${H} dengan screenshot">📷</button><button class="pri2" data-a="${esc(s)}" data-m="ltf">Analisa ${M}</button><button data-i="${esc(s)}" data-m="ltf" title="Analisa ${M} dengan screenshot">📷</button><button data-g="${esc(s)}">📊 Grafik</button></div></article>`}).join('');
- qa('[data-a]').forEach(b=>b.onclick=()=>analyze(b.dataset.a,null,b.dataset.m));qa('button[data-i]').forEach(b=>b.onclick=()=>{tgt=b.dataset.i;tgm=b.dataset.m;$('fl').click()});qa('[data-g]').forEach(b=>b.onclick=()=>openChart(b.dataset.g,$('iv').value));const mw=$('mpWrap');if(mw){mw.innerHTML=mpSelHTML();const sel=$('mpSel');if(sel)sel.onchange=e=>{S('mpv',e.target.value);load()}}}
+ qa('[data-a]').forEach(b=>b.onclick=()=>analyze(b.dataset.a,null,b.dataset.m));qa('button[data-i]').forEach(b=>b.onclick=()=>{tgt=b.dataset.i;tgm=b.dataset.m;$('fl').click()});qa('[data-g]').forEach(b=>b.onclick=()=>openChart(b.dataset.g,$('iv').value));const mw=$('mpWrap');if(mw){mw.innerHTML=mpSelHTML();}}
 function clk(){const d=new Date(),h=d.getUTCHours()+d.getUTCMinutes()/60,day=d.getUTCDay(),w=new Date(d.getTime()+7*36e5),wk=day===6||(day===0&&h<22)||(day===5&&h>=22);
  $('clk').textContent=w.toISOString().slice(11,19)+' WIB';
  $('ses').innerHTML=[['Sydney',22,7],['Tokyo',0,9],['London',8,17],['New York',13,22]].map(([n,a,b])=>{const on=!wk&&(a<b?h>=a&&h<b:h>=a||h<b);return`<span class="se ${on?'on':''}" title="Perkiraan jam sesi, bisa bergeser saat musim panas"><i></i>${n}</span>`}).join('')+(wk?'<span class="se off">Forex tutup (akhir pekan)</span>':'')}
@@ -620,7 +633,7 @@ function hist(){const h=L('hs',[]);if(!h.length){$('hs').textContent='Belum ada.
 function sw(t){tab=t;$('t-forex').className=t==='forex'?'on':'';$('t-saham').className=t==='saham'?'on':'';wlr();load()}
 $('t-forex').onclick=()=>sw('forex');$('t-saham').onclick=()=>sw('saham');
 $('ad').onclick=()=>{const s=$('ns').value.trim().toUpperCase();if(s){wl[tab][s]=1;S('wl',wl);$('ns').value='';wlr();syncWatchlistToTower();load()}};
-$('pw').onclick=()=>{const p=prompt('Password pemilik (sama dengan APP_PASSWORD di Netlify). Kosongkan untuk mode lihat saja:',L('pw',''));if(p!==null){S('pw',p);twInitialized=false;load();twLoad()}};
+$('pw').onclick=()=>{const p=prompt('Password pemilik (sama dengan APP_PASSWORD di Netlify). Kosongkan untuk mode lihat saja:',L('pw',''));if(p!==null){S('pw',p);twInitialized=false;load();twLoad();const c=$('cc');if(c){c.innerHTML='';ccBusy=false;ccLoad();setTimeout(()=>{const x=$('cc');if(x&&x.style.display!=='none')x.scrollIntoView({behavior:'smooth',block:'start'})},1800)}}};
 $('nt').onclick=()=>{if('Notification'in window)Notification.requestPermission()};
 $('rn').onclick=load;$('iv').onchange=$('hv').onchange=()=>{S('tf',{h:$('hv').value,l:$('iv').value});load()};
 function tick(){clearInterval(tm);const s=+$('rf').value;if(s)tm=setInterval(()=>{if(!document.hidden)load()},s*1000)}
@@ -667,6 +680,48 @@ function proIcons(root){if(!root||root.nodeType===8)return;const w=document.crea
 function symClass(s){const u=String(s).toUpperCase().replace(/[^A-Z]/g,'').replace(/M$/,'');if(/^(BTC|ETH|BNB|XRP|SOL|LTC|ADA|DOGE|DOT)/.test(u))return'CRYPTO';if(/^(XAU|XAG|XPT|XPD)/.test(u))return'METAL';if(/^[A-Z]{6}$/.test(u))return'FX';return'SAHAM'}
 function symName(s){const raw=String(s),u=raw.toUpperCase().replace(/[^A-Z0-9]/g,'');const b=/^[A-Z]{6,7}M$/.test(u)?u.slice(0,-1):u;return raw.includes('/')?raw:(/^[A-Z]{6}$/.test(b)?b.slice(0,3)+'/'+b.slice(3):b)}
 function symHTML(s){const c=symClass(s);return`<span class="sym">${esc(symName(s))}<em class="${c}">${c}</em></span>`}
+// ===== PEMILIH VARIAN (bisa dicari) untuk semua varian uji simulasi: dipakai di kartu tiap akun dan di pilihan "Syarat kartu mengikuti" =====
+const CC_GRPS=['MACD+Pola','MACD (MD)','Upgrade AI','Perbaikan AI','Adaptif','MTF','God62 / Flip / Lain'];
+function ccGrp(r){const p=r.params||{};if(p.fam==='candle')return'MACD+Pola';if(p.fam==='macd')return'MACD (MD)';if(p.fam==='neo')return'Upgrade AI';if(p.fam==='ai')return'Perbaikan AI';if(p.entry==='adapt')return'Adaptif';if(p.entry==='mtf')return'MTF';return'God62 / Flip / Lain'}
+const ccRowsAll=()=>((typeof labD!=='undefined'&&labD&&labD.rows)||[]).filter(r=>r.params);
+const ccVarName=id=>{const r=ccRowsAll().find(x=>x.id===id);return r?r.name:id};
+const ccVarStat=id=>{const r=ccRowsAll().find(x=>x.id===id);return r&&r.n?`WR ${r.wr}% · ${r.n} trade · ${r.exp>0?'+':''}${r.exp}R/trade · total ${r.tot>0?'+':''}${r.tot}R`:'belum ada trade di uji simulasi'};
+let ccPk=null;
+function ccPkList(){const o=ccPk,tk=o.q.toLowerCase().split(/\s+/).filter(Boolean);let L=ccRowsAll().filter(o.filter||(()=>true));
+ if(o.grp)L=L.filter(r=>ccGrp(r)===o.grp);if(o.min>0)L=L.filter(r=>(r.n||0)>=o.min);if(o.pos)L=L.filter(r=>(r.exp||0)>0);
+ if(tk.length)L=L.filter(r=>{const h=(r.name+' '+r.id+' '+ccGrp(r)).toLowerCase();return tk.every(t=>h.includes(t))});
+ const key={tot:r=>r.tot,wr:r=>r.wr,exp:r=>r.exp,pp:r=>r.pPos,n:r=>r.n},f=key[o.sort];
+ L.sort(o.sort==='nm'?(a,b)=>a.name.localeCompare(b.name):(a,b)=>((f(b)==null?-1e9:f(b))-(f(a)==null?-1e9:f(a)))||(b.n||0)-(a.n||0));return L}
+function ccPkDraw(){const o=ccPk,el=$('ccPk');if(!el)return;const all=ccRowsAll().filter(o.filter||(()=>true)),L=ccPkList(),shown=L.slice(0,o.lim);
+ const sg=x=>x>0?'+'+x:x;el.querySelector('.ccPkL').innerHTML=!all.length?'<div class="mu" style="padding:28px 16px">Data uji simulasi belum termuat. Tunggu beberapa detik atau buka bagian Uji Trading, lalu buka pemilih ini lagi. Anda juga bisa mengetik ID varian langsung di bawah.</div>':
+  (shown.map(r=>`<div class="pkr ${r.id===o.cur?'cur':''}"><div class="nm">${esc(r.name)} <span class="mu" style="font-weight:400;font-size:11px">${esc(r.id)} · ${esc(ccGrp(r))}</span></div>
+   <div class="meta">${r.n?`<span>WR <b>${r.wr}%</b></span><span><b>${r.n}</b> trade</span><span class="${r.exp>0?'up':'dn'}"><b>${sg(r.exp)}R</b>/trade</span><span class="${r.tot>0?'up':'dn'}">total <b>${sg(r.tot)}R</b></span><span>P(edge) <b>${r.pPos!=null?r.pPos+'%':'–'}</b></span><span>DD <b>${r.dd}R</b></span>${(r.n||0)<30?'<span class="dn">data kurang ('+r.n+'/30)</span>':''}`:'<span>belum ada trade</span>'}${r.params.noLive?'<span class="dn">paper saja</span>':''}</div>
+   ${r.params.noLive&&!o.allowPaper?`<button disabled title="Tutup sebagian belum bisa dikirim ke MT5">Paper saja</button>`:`<button data-pkpick="${esc(r.id)}">${r.id===o.cur?'Dipakai':'Pilih'}</button>`}</div>`).join('')||'<div class="mu" style="padding:28px 16px">Tidak ada varian yang cocok dengan pencarian/filter.</div>')+(L.length>shown.length?`<div style="padding:12px 16px"><button data-pkmore>Tampilkan ${Math.min(60,L.length-shown.length)} lagi (${L.length-shown.length} tersisa)</button></div>`:'');
+ el.querySelector('[data-pkcount]').textContent=`${L.length} varian cocok dari ${all.length}`;
+ el.querySelectorAll('[data-pkgrp]').forEach(c=>c.classList.toggle('on',(c.dataset.pkgrp||'')===o.grp))}
+function ccOpenPicker(o){ccPk={q:'',grp:'',sort:'tot',min:0,pos:false,lim:60,...o};let el=$('ccPk');if(el)el.remove();el=document.createElement('div');el.id='ccPk';el.className='ccPk';
+ const grps=[...new Set(ccRowsAll().filter(o.filter||(()=>true)).map(ccGrp))],ordered=CC_GRPS.filter(g=>grps.includes(g));
+ el.innerHTML=`<div class="ccPkM" role="dialog" aria-modal="true"><header><h3><span>${esc(o.title||'Pilih varian')}</span><button data-pkclose>Tutup</button></h3>
+  <input class="srch" data-pkq placeholder="Cari nama atau ID (contoh: 061, adx25, lambat, trail, WIN2)…" autocomplete="off">
+  <div class="ccPkF"><span class="chip on" data-pkgrp="">Semua</span>${ordered.map(g=>`<span class="chip" data-pkgrp="${esc(g)}">${esc(g)}</span>`).join('')}</div>
+  <div class="ccPkF"><label>Urut <select data-pksort><option value="tot">Total R (hasil uji)</option><option value="wr">Winrate</option><option value="exp">R per trade</option><option value="pp">P(edge)</option><option value="n">Jumlah trade</option><option value="nm">Nama</option></select></label>
+   <label>Min. trade <select data-pkmin><option value="0">semua</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="50">50</option></select></label>
+   <label style="display:flex;gap:5px;align-items:center"><input type="checkbox" data-pkpos style="width:auto"> hanya R positif</label><span class="mu" data-pkcount style="margin-left:auto"></span></div></header>
+  <div class="ccPkL"></div><footer><span class="mu">Tidak ketemu? Ketik ID varian:</span><input data-pkid placeholder="mis. npc061" style="width:150px"><button data-pkuseid>Pakai ID</button></footer></div>`;
+ document.body.appendChild(el);ccPkDraw();const q=el.querySelector('[data-pkq]');if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()}
+function ccPkClose(){const el=$('ccPk');if(el)el.remove();ccPk=null}
+(function(){let tm=null;document.addEventListener('input',e=>{if(!ccPk)return;const t=e.target;if(t.matches&&t.matches('[data-pkq]')){clearTimeout(tm);tm=setTimeout(()=>{ccPk.q=t.value;ccPk.lim=60;ccPkDraw()},120)}else if(t.matches&&t.matches('[data-pksort]')){ccPk.sort=t.value;ccPk.lim=60;ccPkDraw()}else if(t.matches&&t.matches('[data-pkmin]')){ccPk.min=+t.value;ccPk.lim=60;ccPkDraw()}else if(t.matches&&t.matches('[data-pkpos]')){ccPk.pos=t.checked;ccPk.lim=60;ccPkDraw()}});
+ document.addEventListener('click',e=>{if(!ccPk)return;const t=e.target,pick=id=>{const f=ccPk.onPick;ccPkClose();f&&f(id)};
+  if(t.closest('[data-pkclose]')||t===$('ccPk')){ccPkClose();return}
+  const g=t.closest('[data-pkgrp]');if(g){ccPk.grp=g.dataset.pkgrp;ccPk.lim=60;ccPkDraw();return}
+  if(t.closest('[data-pkmore]')){ccPk.lim+=60;ccPkDraw();return}
+  const b=t.closest('[data-pkpick]');if(b){pick(b.dataset.pkpick);return}
+  if(t.closest('[data-pkuseid]')){const v=($('ccPk').querySelector('[data-pkid]').value||'').trim();if(v)pick(v)}});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&ccPk)ccPkClose()})})();
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ccpick],#mpPick');if(!b)return;
+ if(b.id==='mpPick'){ccOpenPicker({title:'Syarat kartu mengikuti varian MACD (semua uji simulasi)',cur:mpVar(),filter:r=>r.params.entry==='macd',allowPaper:true,onPick:id=>{S('mpv',id);load()}});return}
+ const L=b.dataset.ccpick,box=b.closest('[data-ac]'),cur=box.querySelector('[data-f="id"]').value;
+ ccOpenPicker({title:'Varian untuk akun '+L+' (semua uji simulasi yang bisa dieksekusi real)',cur,onPick:id=>{box.querySelector('[data-f="id"]').value=id;b.querySelector('.vn').textContent=ccVarName(id);const st=box.querySelector('.vstat');if(st)st.textContent=ccVarStat(id);ccDirty=true}})});
 // ===== COMMAND CENTER: pemantauan dan pengaturan banyak akun MT5 dalam satu server (khusus pemilik) =====
 const CCC=['#38bdf8','#34d399','#fbbf24','#a78bfa','#fb7185','#22d3ee','#f472b6','#a3e635','#fb923c','#94a3b8'];
 let ccD=null,ccBusy=false,ccDirty=false;
@@ -729,7 +784,7 @@ function ccHTML(d){const A=d.accounts,rep=A.filter(a=>a.report),cur=(rep[0]||{re
   <div class="fl"><label class="w2">Nama akun<input data-f="name" value="${esc(a.name||'')}"></label>
   <label>Mode<select data-f="mode"><option value="off" ${a.mode==='off'?'selected':''}>OFF (tidak ada order)</option><option value="dry" ${a.mode==='dry'?'selected':''}>DRY-RUN (catat saja)</option><option value="live" ${a.mode==='live'?'selected':''}>LIVE (kirim order)</option></select></label>
   <label>Mode lot<select data-f="lotMode"><option value="pct" ${a.lotMode!=='sl'?'selected':''}>Berdasarkan % risiko</option><option value="sl" ${a.lotMode==='sl'?'selected':''}>Lot minimum (biaya SL)</option></select></label>
-  <label class="w2">Varian yang diikuti<select data-f="id">${opt.map(v=>`<option value="${esc(v.id)}" ${v.id===a.id?'selected':''}>${esc(v.name)}${v.wr!=null?' · WR '+v.wr+'% · '+v.n+' trade':''}</option>`).join('')}</select></label>
+  <label class="w2">Varian yang diikuti<button type="button" class="vpick" data-ccpick="${a.login}"><span class="vn">${esc(ccVarName(a.id))}</span><span class="chev">▾ cari</span></button><input type="hidden" data-f="id" value="${esc(a.id)}"><span class="vstat">${esc(ccVarStat(a.id))}</span></label>
   <label>Risiko % per trade<input data-f="riskPct" type="number" step="0.05" min="0.05" max="10" value="${a.riskPct}"></label>
   <label>Modal alokasi (0 = ekuitas)<input data-f="modal" type="number" step="100000" min="0" value="${a.modal||0}"></label>
   <label>Maks posisi aktif<input data-f="maxActive" type="number" step="1" min="1" max="10" value="${a.maxActive}"></label>
